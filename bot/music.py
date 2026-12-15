@@ -202,6 +202,11 @@ def _download_track_sync(source_id: str, webpage_url: str) -> Path:
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["ios", "android", "web"],
+            }
+        },
     }
 
     if ffmpeg_dir:
