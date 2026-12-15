@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import logging
 import os
@@ -75,6 +76,27 @@ def _find_ffmpeg_dir() -> str | None:
 def get_track_cache_path(source_id: str) -> Path:
     digest = hashlib.sha256(f"{source_id}:track".encode("utf-8")).hexdigest()[:16]
     return config.cache_dir / f"{digest}.mp3"
+
+
+def _prepare_cookies_file() -> Path | None:
+    b64_data = os.getenv("YT_COOKIES_B64", "").strip()
+    raw_text = os.getenv("YT_COOKIES_TEXT", "").strip()
+    cookie_content = ""
+
+    if b64_data:
+        try:
+            cookie_content = base64.b64decode(b64_data).decode("utf-8", errors="ignore")
+        except Exception as exc:
+            logger.warning("Не удалось декодировать YT_COOKIES_B64: %s", exc)
+    elif raw_text:
+        cookie_content = raw_text
+
+    if not cookie_content.strip():
+        return None
+
+    cookie_path = config.temp_dir / "yt_cookies.txt"
+    cookie_path.write_text(cookie_content, encoding="utf-8")
+    return cookie_path
 
 
 def _clean_track_title(title: str) -> str:
@@ -194,6 +216,7 @@ def _download_track_sync(source_id: str, webpage_url: str) -> Path:
             old.unlink(missing_ok=True)
 
     ffmpeg_dir = _find_ffmpeg_dir()
+    cookie_file = _prepare_cookies_file()
     target_url = webpage_url or f"https://www.youtube.com/watch?v={source_id}"
 
     ydl_opts: dict[str, Any] = {
@@ -204,10 +227,13 @@ def _download_track_sync(source_id: str, webpage_url: str) -> Path:
         "noplaylist": True,
         "extractor_args": {
             "youtube": {
-                "player_client": ["ios", "android", "web"],
+                "player_client": ["web", "android"],
             }
         },
     }
+
+    if cookie_file:
+        ydl_opts["cookiefile"] = str(cookie_file)
 
     if ffmpeg_dir:
         ydl_opts["ffmpeg_location"] = ffmpeg_dir
